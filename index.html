@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Typing Game</title>
+  <style>
+    :root {
+      --bg: #4b4949;
+      --text: #eee;
+      --accent: #A3E4D7;
+      --correct: #4caf50;
+      --incorrect: #f44336;
+      --light-bg: #f0f0f0;
+      --light-text: #222;
+      --light-accent: #00695c; /* Color más oscuro para botones en modo claro */
+    }
+
+    html, body {
+      overflow: hidden;
+      height: 100%;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Courier New', Courier, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 2rem;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    body.light-mode {
+      background-color: var(--light-bg);
+      color: var(--light-text);
+    }
+
+    body.light-mode button {
+      border-color: var(--light-accent);
+      color: var(--light-accent);
+    }
+
+    body.light-mode button:hover:not([disabled]) {
+      background-color: var(--light-accent);
+      color: var(--light-bg);
+    }
+
+    body.light-mode #timer {
+  color: var(--light-accent);}
+
+    #game-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      max-width: 1200px;
+    }
+
+    #paragraph {
+      width: 100%; /* Cambié de max-width a width */
+  max-width: 1000px; /* Ajusta este valor como lo necesites */
+  font-size: 1.5rem;
+  line-height: 1.6;
+  margin: 20px auto;
+  padding: 10px;
+  text-align: justify;
+    }
+
+    #controls {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      margin-top: 1rem;
+      width: 100%;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .time-buttons, .action-buttons {
+      display: flex;
+      gap: 0.8rem;
+    }
+
+    #timer {
+      font-size: 2rem;
+      color: var(--accent);
+      font-family: 'Courier New', monospace;
+      min-width: 100px;
+      text-align: center;
+    }
+
+    button {
+      background: none;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      padding: 0.5rem 1.2rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 1rem;
+      transition: all 0.3s ease;
+      white-space: nowrap;
+    }
+
+    button:hover:not([disabled]) {
+      background-color: var(--accent);
+      color: var(--bg);
+      transform: scale(1.05);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .word {
+      margin-right: 0.5rem;
+    }
+
+    .letter {
+      display: inline-block;
+    }
+
+    .letter.correct { color: var(--correct); }
+    .letter.incorrect { color: var(--incorrect); }
+    .letter.active { border-bottom: 2px solid var(--accent); }
+
+    #hidden-input {
+      opacity: 0;
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 1px;
+      width: 1px;
+    }
+
+    #stats {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+      font-size: 1.5rem;
+      margin-top: 2rem;
+    }
+    .letter.correct {
+  color: #4caf50; /* Verde para letras correctas */
+}
+
+.letter.incorrect {
+  color: #f44336; /* Rojo para letras incorrectas */
+}
+
+  </style>
+</head>
+<body>
+
+<!-- Estructura principal del juego -->
+<div id="game-container">
+  <!-- Área del texto a escribir -->
+  <div id="paragraph"></div>
+  
+  <!-- Controles en una sola línea como solicitado -->
+  <div id="controls">
+    <!-- Temporizador con milisegundos -->
+    <div id="timer" data-start-time="30">30.000</div>
+    
+    <!-- Botones de selección de tiempo -->
+    <div class="time-buttons">
+      <button data-time="15">15s</button>
+      <button data-time="30">30s</button>
+      <button data-time="60">60s</button>
+    </div>
+    
+    <!-- Botones de acción -->
+    <div class="action-buttons">
+      <button id="restart">↻ Reiniciar</button>
+      <!-- Botón de tema con iconos ☀️/🌙 como solicitado -->
+      <button id="theme-toggle">
+        <span id="theme-icon">🌙</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Elemento de juego oculto -->
+<div id="game">
+  <input id="hidden-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+</div>
+
+<!-- Sección de estadísticas -->
+<div id="stats">
+  <div>PPM: <span id="wpm">0</span></div>
+  <div>Precisión: <span id="accuracy">0%</span></div>
+  <div>Errores: <span id="errors">0</span></div>
+</div>
+
+<!-- Script con los datos del juego -->
+<script src="data.js"></script>
+<script>
+
+
+
+// Selección de elementos del DOM
+const $paragraph = document.getElementById('paragraph');
+const $input = document.getElementById('hidden-input');
+const $timer = document.getElementById('timer');
+const $stats = document.getElementById('stats');
+const $wpm = document.getElementById('wpm');
+const $accuracy = document.getElementById('accuracy');
+const $errors = document.getElementById('errors');
+const $buttons = document.querySelectorAll('.time-buttons button[data-time]');
+const $game = document.getElementById('game');
+const $themeToggle = document.getElementById('theme-toggle');
+const $themeIcon = document.getElementById('theme-icon');
+const $restart = document.getElementById('restart');
+
+// Alternar modo claro/oscuro y cambiar ícono
+$themeToggle.addEventListener('click', () => {
+  const isLight = document.body.classList.toggle('light-mode');
+  $themeIcon.textContent = isLight ? '🌙' : '☀️';
+});
+
+// Lógica para reiniciar el juego
+$restart.addEventListener('click', () => {
+  // Aquí va el código que ya usas para reiniciar
+  location.reload(); // Por ejemplo
+});
+// Variables del juego
+let words = [];
+let timeLeft = 30;
+let started = false;
+let correctChars = 0;
+let wrongChars = 0;
+let animationFrameId;
+let startTimestamp;
+let remainingTime;
+let currentWordIndex = 0;
+let currentLetterIndex = 0;
+// Función para normalizar caracteres (eliminar acentos, etc.)
+function normalizeChar(char) {
+  return char.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+// Iniciar el juego
+startGame();
+function checkTyping(event) {
+  const typedChar = event.key;
+  const currentWord = words[currentWordIndex];
+  const currentLetter = currentWord[currentLetterIndex];
+
+  if (typedChar === currentLetter) {
+    // Si la letra es correcta, pasa a la siguiente letra
+    document.querySelectorAll('.letter')[currentLetterIndex].classList.add('correct');
+    currentLetterIndex++;
+
+    if (currentLetterIndex === currentWord.length) {
+      // Si terminas la palabra, pasa a la siguiente palabra
+      currentWordIndex++;
+      currentLetterIndex = 0;
+      if (currentWordIndex === words.length) {
+        // Si terminas todas las palabras, has terminado
+        alert('¡Juego terminado!');
+      }
+    }
+  } else {
+    // Si la letra es incorrecta, marca como incorrecta
+    document.querySelectorAll('.letter')[currentLetterIndex].classList.add('incorrect');
+  }
+}
+
+document.addEventListener('keydown', checkTyping);
+// Función principal para iniciar el juego
+function startGame(selectedTime = 30) {
+  // Limpiar cualquier temporizador existente
+  cancelAnimationFrame(animationFrameId);
+  
+  // Ocultar estadísticas y mostrar párrafo
+  $stats.style.display = 'none';
+  $paragraph.style.display = 'block';
+
+  // Configurar tiempo inicial
+  timeLeft = selectedTime;
+  remainingTime = selectedTime;
+  updateTimerDisplay(timeLeft);
+  $timer.setAttribute('data-start-time', selectedTime);
+  
+  // Reiniciar estado del juego
+  started = false;
+  correctChars = 0;
+  wrongChars = 0;
+  $input.value = '';
+
+  // Habilitar botones y generar nuevo párrafo
+  enableTimeButtons(true);
+  generateParagraph();
+  focusInput();
+}
+
+// Generar un nuevo párrafo aleatorio
+function generateParagraph() {
+  words = WORDS.sort(() => Math.random() - 0.5).slice(0, 90);
+  $paragraph.innerHTML = words.map(word => `
+    <span class="word">${[...word].map(letter => `<span class="letter">${letter}</span>`).join('')}</span>
+  `).join(' ');
+
+  // Marcar la primera letra como activa
+  const $firstLetter = $paragraph.querySelector('.letter');
+  $firstLetter.classList.add('active');
+}
+
+// Iniciar el temporizador con milisegundos
+function startTimer() {
+  startTimestamp = performance.now();
+  remainingTime = timeLeft;
+  animationFrameId = requestAnimationFrame(updateTimer);
+}
+
+// Actualizar el temporizador (se ejecuta en cada frame)
+function updateTimer() {
+  const elapsed = (performance.now() - startTimestamp) / 1000;
+  remainingTime = Math.max(0, timeLeft - elapsed);
+  
+  updateTimerDisplay(remainingTime);
+  
+  if (remainingTime <= 0) {
+    endGame();
+  } else {
+    animationFrameId = requestAnimationFrame(updateTimer);
+  }
+}
+
+// Actualizar la visualización del temporizador (formato SS.mmm)
+function updateTimerDisplay(seconds) {
+  const wholeSeconds = Math.floor(seconds);
+  const milliseconds = Math.floor((seconds % 1) * 1000);
+  $timer.textContent = `${wholeSeconds}.${milliseconds.toString().padStart(3, '0')}`;
+}
+
+// Manejador de eventos de teclado
+document.addEventListener('keydown', (e) => {
+  focusInput();
+
+  // Iniciar el juego al presionar la primera tecla
+  if (!started && e.key.length === 1) {
+    started = true;
+    startTimer();
+    enableTimeButtons(false);
+  }
+
+  const $currentLetter = $paragraph.querySelector('.letter.active');
+  if (!$currentLetter) return;
+
+  // Manejar teclas de caracteres
+  if (e.key.length === 1) {
+    if (normalizeChar(e.key) === normalizeChar($currentLetter.innerText)) {
+      $currentLetter.classList.add('correct');
+      correctChars++;
+    } else {
+      $currentLetter.classList.add('incorrect');
+      wrongChars++;
+    }
+    $currentLetter.classList.remove('active');
+    const $next = getNextLetter($currentLetter);
+    if ($next) {
+      $next.classList.add('active');
+    }
+  }
+
+  // Manejar espacio (saltar a siguiente palabra)
+  if (e.key === ' ') {
+    e.preventDefault();
+    moveToNextWord();
+  }
+
+  // Manejar retroceso (prevenir acción por defecto)
+  if (e.key === 'Backspace') {
+    e.preventDefault();
+  }
+});
+
+// Mover a la siguiente palabra
+function moveToNextWord() {
+  const $activeWord = $paragraph.querySelector('.word .letter.active')?.parentElement;
+  if ($activeWord) {
+    const $nextWord = $activeWord.nextElementSibling;
+    if ($nextWord) {
+      $activeWord.querySelector('.letter.active')?.classList.remove('active');
+      $nextWord.querySelector('.letter')?.classList.add('active');
+    }
+  }
+}
+
+// Obtener la siguiente letra
+function getNextLetter($letter) {
+  return $letter.nextElementSibling || $letter.parentElement.nextElementSibling?.querySelector('.letter');
+}
+
+// Finalizar el juego
+function endGame() {
+  cancelAnimationFrame(animationFrameId);
+  $paragraph.style.display = 'none';
+  $stats.style.display = 'flex';
+  enableTimeButtons(true);
+
+  // Calcular estadísticas finales
+  const totalTyped = correctChars + wrongChars;
+  const accuracy = totalTyped > 0 ? (correctChars / totalTyped) * 100 : 0;
+  const startTime = parseInt($timer.getAttribute('data-start-time') || 30);
+  const wpm = (correctChars / 5) * (60 / startTime);
+
+  // Mostrar estadísticas
+  $wpm.textContent = Math.round(wpm);
+  $accuracy.textContent = `${accuracy.toFixed(1)}%`;
+  $errors.textContent = wrongChars;
+}
+
+// Event listeners para botones de tiempo
+$buttons.forEach(button => {
+  button.addEventListener('click', () => {
+    startGame(parseInt(button.getAttribute('data-time')));
+  });
+});
+
+// Event listener para botón de reinicio
+$restart.addEventListener('click', () => {
+  const currentTime = parseInt($timer.getAttribute('data-start-time')) || 30;
+  startGame(currentTime);
+});
+
+// Event listener para botón de cambio de tema (modo claro/oscuro)
+$themeToggle.addEventListener('click', () => {
+  const rootStyles = getComputedStyle(document.documentElement);
+  const currentBg = rootStyles.getPropertyValue('--bg').trim();
+  
+  // Alternar entre modo claro (gris claro) y oscuro (gris oscuro)
+  if (currentBg === '#4b4949') {
+    // Cambiar a modo claro
+    document.documentElement.style.setProperty('--bg', '#d3d3d3'); /* Gris claro */
+    document.documentElement.style.setProperty('--text', '#333'); /* Texto oscuro */
+  } else {
+    // Cambiar a modo oscuro
+    document.documentElement.style.setProperty('--bg', '#4b4949'); /* Gris oscuro */
+    document.documentElement.style.setProperty('--text', '#eee'); /* Texto claro */
+  }
+  focusInput();
+});
+
+// Habilitar/deshabilitar botones de tiempo
+function enableTimeButtons(enable) {
+  $buttons.forEach(button => {
+    button.disabled = !enable;
+  });
+}
+
+// Enfocar el input oculto
+function focusInput() {
+  $input.focus();
+}
+</script>
+
+</body>
+</html>
